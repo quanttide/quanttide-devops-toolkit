@@ -20,7 +20,8 @@ pub use scope::{BuildTool, Language, Scope};
 pub use source::{Source, SourceType};
 pub use stage::{Stage, StageBuild, StageRelease, StageTest};
 pub use version::{
-    VersionState, check_version_consistency, normalize_version, validate_version, verify_version,
+    VersionState, check_version_consistency, normalize_version, strip_build_metadata,
+    validate_version, verify_version, versions_equal,
 };
 
 use std::path::Path;

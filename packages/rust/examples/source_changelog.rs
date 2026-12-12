@@ -102,7 +102,7 @@ fn main() {
         } else {
             Some(latest.as_str())
         };
-        match quanttide_devops::source::changelog::collect_git_log(path, from_tag) {
+        match quanttide_devops::source::changelog::collect_git_log(path, from_tag, None) {
             Ok(log) => {
                 let next_version = prompt_next_version(&latest);
                 println!("    提交记录: {} 条", log.lines().count());

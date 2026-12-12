@@ -58,8 +58,8 @@ fn classify_line(line: &str) -> LineKind<'_> {
     if trimmed.is_empty() || trimmed.starts_with('>') {
         return LineKind::Skip;
     }
-    if trimmed.starts_with("## ") {
-        let inner = trimmed[3..].trim();
+    if let Some(stripped) = trimmed.strip_prefix("## ") {
+        let inner = stripped.trim();
         if let Some(end) = inner.find(']') {
             let version = &inner[1..end];
             let rest = inner[end + 1..].trim();

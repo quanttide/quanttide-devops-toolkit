@@ -84,6 +84,39 @@ pub fn normalize_version(version: &str) -> String {
         .to_string()
 }
 
+/// 去掉版本号里的构建号：`0.1.0+4` → `0.1.0`。
+///
+/// `+N` 是语义化版本的 build metadata（Flutter 发布号的构建号就写在这里），
+/// 按规范不参与版本相等判断。
+///
+/// ```
+/// use quanttide_devops::contract::strip_build_metadata;
+/// assert_eq!(strip_build_metadata("0.1.0+4"), "0.1.0");
+/// assert_eq!(strip_build_metadata("v1.2.3"), "v1.2.3");
+/// ```
+pub fn strip_build_metadata(version: &str) -> String {
+    version
+        .split('+')
+        .next()
+        .unwrap_or(version)
+        .trim()
+        .to_string()
+}
+
+/// 两个版本号是否相等：忽略 scope 前缀、`v` 前缀与构建号。
+///
+/// `pubspec.yaml` 的 `version: 0.1.0+4` 与 tag `studio/v0.1.0` 是同一版，
+/// 按原串比会误报「版本不一致」。
+///
+/// ```
+/// use quanttide_devops::contract::versions_equal;
+/// assert!(versions_equal("0.1.0+4", "studio/v0.1.0"));
+/// assert!(!versions_equal("0.1.0+4", "0.1.1"));
+/// ```
+pub fn versions_equal(a: &str, b: &str) -> bool {
+    strip_build_metadata(&normalize_version(a)) == strip_build_metadata(&normalize_version(b))
+}
+
 // ═══════════════════════════════════════════════════════════════════════
 // 版本一致性规则
 // ═══════════════════════════════════════════════════════════════════════
@@ -113,7 +146,7 @@ pub struct VersionState {
 ///
 /// # 一致性规则
 ///
-/// - 有 tag：所有有版本号的配置文件必须与 tag 版本一致，无版本号的忽略
+/// - 有 tag：所有有版本号的配置文件必须与 tag 版本一致（忽略构建号），无版本号的忽略
 /// - 无 tag：所有配置文件必须无版本号
 ///
 /// # 示例
@@ -131,6 +164,10 @@ pub struct VersionState {
 /// ));
 /// assert!(check_version_consistency(
 ///     Some("0.1.0"),
+///     &[("pubspec.yaml".into(), Some("0.1.0+4".into()))],
+/// ));
+/// assert!(check_version_consistency(
+///     Some("0.1.0"),
 ///     &[("Cargo.toml".into(), None)],
 /// ));
 /// assert!(check_version_consistency(None, &[("Cargo.toml".into(), None)]));
@@ -141,7 +178,7 @@ pub fn check_version_consistency(
 ) -> bool {
     match tag_version {
         Some(t) => config_files.iter().all(|(_, v)| match v {
-            Some(cv) => cv == t,
+            Some(cv) => versions_equal(cv, t),
             None => true,
         }),
         None => config_files.iter().all(|(_, v)| v.is_none()),

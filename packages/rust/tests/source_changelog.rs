@@ -80,7 +80,8 @@ fn test_collect_git_log_with_tag() {
     commit(&repo, "third");
     commit(&repo, "fourth");
 
-    let log = quanttide_devops::source::changelog::collect_git_log(&repo, Some("v0.1.0")).unwrap();
+    let log =
+        quanttide_devops::source::changelog::collect_git_log(&repo, Some("v0.1.0"), None).unwrap();
     assert_eq!(log.lines().count(), 2);
     assert!(log.contains("third"));
     assert!(log.contains("fourth"));
@@ -96,7 +97,8 @@ fn test_collect_git_log_without_tag() {
     commit(&repo, "second");
     commit(&repo, "third");
 
-    let log = quanttide_devops::source::changelog::collect_git_log(&repo, None::<&str>).unwrap();
+    let log =
+        quanttide_devops::source::changelog::collect_git_log(&repo, None::<&str>, None).unwrap();
     assert_eq!(log.lines().count(), 3);
 }
 
@@ -107,8 +109,11 @@ fn test_collect_git_log_empty_repo() {
     std::fs::create_dir(&repo).unwrap();
     init_repo(&repo);
 
-    let err = quanttide_devops::source::changelog::collect_git_log(&repo, None::<&str>).unwrap_err();
-    assert!(err.to_string().contains("没有新的提交记录") || err.to_string().contains("git 命令失败"));
+    let err = quanttide_devops::source::changelog::collect_git_log(&repo, None::<&str>, None)
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("没有新的提交记录") || err.to_string().contains("git 命令失败")
+    );
 }
 
 #[test]
@@ -120,15 +125,94 @@ fn test_collect_git_log_no_new_commits() {
     commit(&repo, "first");
     tag(&repo, "v0.1.0");
 
-    let err = quanttide_devops::source::changelog::collect_git_log(&repo, Some("v0.1.0")).unwrap_err();
+    let err = quanttide_devops::source::changelog::collect_git_log(&repo, Some("v0.1.0"), None)
+        .unwrap_err();
     assert!(err.to_string().contains("没有新的提交记录"));
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// source::changelog — 路径过滤
+// ═══════════════════════════════════════════════════════════════════════
+
+#[test]
+fn test_collect_git_log_path_prefix_filters_other_dirs() {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::create_dir_all(repo.join("src/cli")).unwrap();
+    std::fs::create_dir_all(repo.join("src/studio")).unwrap();
+    init_repo(&repo);
+    commit(&repo, "init");
+    tag(&repo, "cli/v0.1.0");
+
+    std::fs::write(repo.join("src/studio/a.dart"), "x").unwrap();
+    Command::new("git")
+        .args(["add", "."])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    Command::new("git")
+        .args(["commit", "-m", "feat(studio): studio 改版"])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    std::fs::write(repo.join("src/cli/main.rs"), "// x").unwrap();
+    Command::new("git")
+        .args(["add", "."])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    Command::new("git")
+        .args(["commit", "-m", "fix(cli): 修缺陷"])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+
+    let log = quanttide_devops::source::changelog::collect_git_log(
+        &repo,
+        Some("cli/v0.1.0"),
+        Some("src/cli"),
+    )
+    .unwrap();
+    assert!(log.contains("fix(cli)"), "应包含本 scope 提交: {log}");
+    assert!(!log.contains("studio"), "不应混入别的 scope: {log}");
+}
+
+#[test]
+fn test_collect_git_log_path_prefix_deep_change_counts() {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("repo");
+    std::fs::create_dir_all(repo.join("src/cli/deep/nested")).unwrap();
+    init_repo(&repo);
+    commit(&repo, "init");
+    tag(&repo, "v0.1.0");
+    std::fs::write(repo.join("src/cli/deep/nested/x.rs"), "// x").unwrap();
+    Command::new("git")
+        .args(["add", "."])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    Command::new("git")
+        .args(["commit", "-m", "deep change"])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+
+    let log = quanttide_devops::source::changelog::collect_git_log(
+        &repo,
+        Some("v0.1.0"),
+        Some("src/cli"),
+    )
+    .unwrap();
+    assert!(log.contains("deep change"), "深层目录的变更也算动过: {log}");
 }
 
 #[test]
 fn test_collect_git_log_not_a_repo() {
     let d = tempfile::tempdir().unwrap();
 
-    let err = quanttide_devops::source::changelog::collect_git_log(d.path(), None::<&str>).unwrap_err();
+    let err = quanttide_devops::source::changelog::collect_git_log(d.path(), None::<&str>, None)
+        .unwrap_err();
     assert!(err.to_string().contains("git 命令失败"));
 }
 

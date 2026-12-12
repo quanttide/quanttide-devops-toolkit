@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## [0.5.0] - 2026-12-12
+
+### Breaking
+
+- `source::changelog::collect_git_log` 新增第三个参数 `path_prefix`：只收动过指定目录的提交（`None` 保持原行为）
+
+### Added
+
+- `source::changelog::unreleased_body` — 读 `## Unreleased` 段的正文
+- `source::changelog::normalize_generated_content` — 把模型输出规整成条目正文（分类标题统一 `###`、丢弃空分类）
+- `contract::strip_build_metadata` / `contract::versions_equal` — 版本相等判断忽略 build metadata
+
+### Fixed
+
+- `append_entry` 不再把新版本段追加到文件末尾：旧实现靠 `raw.find("## [<首个版本>]")` 定位，首段是 `## Unreleased` 这种不带方括号的标题时定位失败就退化成追加；现在插到已有版本段之前
+- `append_entry` 版本段已存在但正文为空时就地回填，不再一律返回「无需更新」
+- `append_entry` 正文取自 `## Unreleased` 时清空该段，不留悬挂条目
+- `check_version_consistency` 按 `versions_equal` 比较：`pubspec.yaml` 的 `0.1.0+4` 与 tag `0.1.0` 视为同版，不再误报不一致
+- `source::changelog::collect_git_log` 可按目录过滤，多 scope 仓不会把一个 scope 的提交带进另一个 scope 的变更记录
+- `source::roadmap::parse` 清理 clippy 告警（手工剥前缀改 `strip_prefix`）
+
 ## [0.4.1] - 2026-07-16
 
 ### Changed
