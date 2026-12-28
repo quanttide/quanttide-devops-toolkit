@@ -143,6 +143,9 @@ impl RoadmapVersionBuilder {
     }
 
     pub(crate) fn add_issue(&mut self, completed: bool, description: String) {
+        if self.categories.is_empty() {
+            self.categories.push((String::new(), Vec::new()));
+        }
         if let Some(last) = self.categories.last_mut() {
             last.1.push(RoadmapChecklistItem {
                 description,

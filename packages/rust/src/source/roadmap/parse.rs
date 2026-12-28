@@ -60,14 +60,18 @@ fn classify_line(line: &str) -> LineKind<'_> {
     }
     if let Some(stripped) = trimmed.strip_prefix("## ") {
         let inner = stripped.trim();
-        if let Some(end) = inner.find(']') {
-            let version = &inner[1..end];
-            let rest = inner[end + 1..].trim();
-            let status = rest
-                .strip_prefix('—')
-                .or_else(|| rest.strip_prefix('-'))
-                .map(|s| s.trim())
-                .unwrap_or("");
+        if let Some(rest_after_open) = inner.strip_prefix('[') {
+            if let Some(end) = rest_after_open.find(']') {
+                let version = &rest_after_open[..end];
+                let rest = rest_after_open[end + 1..].trim();
+                let status = rest
+                    .strip_prefix('—')
+                    .or_else(|| rest.strip_prefix('-'))
+                    .map(|s| s.trim())
+                    .unwrap_or("");
+                return LineKind::VersionHeader(version, status);
+            }
+        } else if let Some((version, status)) = parse_unbracketed_version_header(inner) {
             return LineKind::VersionHeader(version, status);
         }
     }
@@ -146,6 +150,38 @@ fn parse_versions(lines: &[&str]) -> Result<Vec<RoadmapVersion>, RoadmapError> {
 /// 标准化版本号：去掉 `v` 前缀。
 fn normalize_version(v: &str) -> String {
     v.strip_prefix('v').unwrap_or(v).to_string()
+}
+
+/// 解析无方括号的语义化版本头（如 `v0.10.0 — 标题` 或 `0.10.0 - 标题`）。
+fn parse_unbracketed_version_header(inner: &str) -> Option<(&str, &str)> {
+    let mut parts = inner.splitn(2, char::is_whitespace);
+    let token = parts.next()?;
+    let numeric = token.strip_prefix('v').unwrap_or(token);
+    if !looks_like_version(numeric) {
+        return None;
+    }
+    let rest = parts.next().unwrap_or("").trim();
+    let status = rest
+        .strip_prefix('—')
+        .or_else(|| rest.strip_prefix('-'))
+        .map(|s| s.trim())
+        .unwrap_or(rest);
+    Some((token, status))
+}
+
+fn looks_like_version(s: &str) -> bool {
+    let mut segs = s.split('.');
+    let first = match segs.next() {
+        Some(p) if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => p,
+        _ => return false,
+    };
+    let _ = first;
+    let second = match segs.next() {
+        Some(p) if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => p,
+        _ => return false,
+    };
+    let _ = second;
+    true
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -325,6 +361,32 @@ mod tests {
         let r = Roadmap::from_str(s);
         assert!(r.is_err());
         assert!(r.unwrap_err().to_string().contains("未找到任何版本区块"));
+    }
+
+    #[test]
+    fn test_from_str_unbracketed_version_and_uncategorized_checklist() {
+        let s = "\
+# ROADMAP — qtcloud-devops-cli
+
+## v0.10.0 — 基于 Trait 的彻底重构
+- [x] done item
+- [ ] todo item
+
+## [0.9.0] — 已发布
+- [x] direct item without category
+";
+        let r = Roadmap::from_str(s).unwrap();
+        let versions = r.versions();
+        assert_eq!(versions.len(), 2);
+
+        assert_eq!(versions[0].version, "0.10.0");
+        assert_eq!(versions[0].status, "基于 Trait 的彻底重构");
+        assert_eq!(versions[0].total, 2);
+        assert_eq!(versions[0].done, 1);
+
+        assert_eq!(versions[1].version, "0.9.0");
+        assert_eq!(versions[1].total, 1);
+        assert_eq!(versions[1].done, 1);
     }
 
 }
